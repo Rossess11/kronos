@@ -7,16 +7,42 @@ class AuditManager {
   constructor() {
     this.filterSearch = '';
     this.filterAction = 'all';
+    this.filterCategory = 'all';
   }
 
   init() {
     this.bindEvents();
+    this.populateCategoryFilter();
     this.renderLogs();
+  }
+
+  populateCategoryFilter() {
+    const categoryFilter = document.getElementById('audit-category-filter');
+    if (!categoryFilter) return;
+
+    const currentVal = this.filterCategory || categoryFilter.value || 'all';
+    const baseCategories = ['Incendios e Industrial', 'Rescate', 'Sanitario', 'Protección Civil'];
+    const dynamicCategories = (window.store && Array.isArray(window.store.items))
+      ? window.store.items.map(i => i.category).filter(Boolean)
+      : [];
+
+    const allCats = Array.from(new Set([...baseCategories, ...dynamicCategories]));
+    categoryFilter.innerHTML = '<option value="all">Familia: Todas</option>';
+    allCats.forEach(cat => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      categoryFilter.appendChild(opt);
+    });
+
+    categoryFilter.value = allCats.includes(currentVal) ? currentVal : 'all';
+    this.filterCategory = categoryFilter.value;
   }
 
   bindEvents() {
     const searchInput = document.getElementById('audit-search-input');
     const actionFilter = document.getElementById('audit-action-filter');
+    const categoryFilter = document.getElementById('audit-category-filter');
 
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
@@ -28,6 +54,13 @@ class AuditManager {
     if (actionFilter) {
       actionFilter.addEventListener('change', (e) => {
         this.filterAction = e.target.value;
+        this.renderLogs();
+      });
+    }
+
+    if (categoryFilter) {
+      categoryFilter.addEventListener('change', (e) => {
+        this.filterCategory = e.target.value;
         this.renderLogs();
       });
     }
@@ -58,15 +91,31 @@ class AuditManager {
     return ts;
   }
 
+  resolveLogCategory(log) {
+    if (log.category) return log.category;
+    const items = (window.store && Array.isArray(window.store.items)) ? window.store.items : [];
+    const matched = items.find(it =>
+      (log.item_id && log.item_id !== 'N/A' && log.item_id !== 'NULL' && it.id === log.item_id) ||
+      (log.item_code && log.item_code !== 'N/A' && it.code === log.item_code)
+    );
+    return matched ? matched.category : '';
+  }
+
   renderLogs() {
     const tableBody = document.getElementById('audit-table-body');
     const countPill = document.getElementById('count-audit-pill');
     if (!tableBody) return;
 
+    this.populateCategoryFilter();
+
     let logs = window.store.getAuditLogs(200);
 
     if (this.filterAction !== 'all') {
       logs = logs.filter(log => log.action === this.filterAction);
+    }
+
+    if (this.filterCategory !== 'all') {
+      logs = logs.filter(log => this.resolveLogCategory(log) === this.filterCategory);
     }
 
     if (this.filterSearch) {

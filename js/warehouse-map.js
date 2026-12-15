@@ -35,16 +35,17 @@ class WarehouseMapViewer {
       btnGotoInv.addEventListener('click', () => {
         if (!this.selectedZoneId) return;
         if (window.app) {
-          window.app.switchView('inventory');
           const whFilter = document.getElementById('inv-wh-filter');
           const searchInput = document.getElementById('inv-search-input');
           if (whFilter) whFilter.value = this.currentWarehouseId;
-          if (searchInput) searchInput.value = this.selectedZoneId;
+          if (searchInput) searchInput.value = '';
           if (window.inventoryManager) {
             window.inventoryManager.currentFilters.warehouse = this.currentWarehouseId;
-            window.inventoryManager.currentFilters.search = this.selectedZoneId;
-            window.inventoryManager.renderTable();
+            window.inventoryManager.currentFilters.shelf = this.selectedZoneId;
+            window.inventoryManager.currentFilters.search = '';
+            window.inventoryManager.populateShelfFilter();
           }
+          window.app.switchView('inventory');
         }
       });
     }
@@ -107,21 +108,11 @@ class WarehouseMapViewer {
   }
 
   getWarehouseItems(wh) {
-    return window.store.items.filter(it => {
-      if (it.warehouse_id === wh.id) return true;
-      if (wh.altIds && wh.altIds.includes(it.warehouse_id)) return true;
-      return false;
-    });
+    return window.store ? window.store.getWarehouseItems(wh) : [];
   }
 
   getItemsInZone(wh, zoneId) {
-    const whItems = this.getWarehouseItems(wh);
-    const zLower = zoneId.toLowerCase();
-    return whItems.filter(it => {
-      if (!it.location_shelf) return false;
-      const sLower = it.location_shelf.toLowerCase();
-      return sLower === zLower || sLower === `balda ${zLower}` || sLower.replace(/\s+/g, '') === zLower.replace(/\s+/g, '');
-    });
+    return window.store ? window.store.getItemsInZone(wh, zoneId) : [];
   }
 
   renderWarehouseView(whId) {
@@ -346,6 +337,9 @@ class WarehouseMapViewer {
           <button class="sb-btn sb-btn-subtle btn-inspect-view" style="padding:2px 7px; font-size:11px;" title="Ver ficha técnica">
             Ficha
           </button>
+          <button class="sb-btn sb-btn-subtle btn-inspect-move" style="padding:2px 7px; font-size:11px;" title="Mover a otra zona o almacén">
+            Mover
+          </button>
           ${item.status === 'disponible' ? `
             <button class="sb-btn sb-btn-emerald btn-inspect-checkout" style="padding:2px 7px; font-size:11px;" title="Sacar material">
               Sacar
@@ -357,6 +351,13 @@ class WarehouseMapViewer {
       card.querySelector('.btn-inspect-view').addEventListener('click', () => {
         if (window.inventoryManager) window.inventoryManager.openItemModal(item.id);
       });
+
+      const moveBtn = card.querySelector('.btn-inspect-move');
+      if (moveBtn) {
+        moveBtn.addEventListener('click', () => {
+          if (window.inventoryManager) window.inventoryManager.openMoveLocationModal([item.id]);
+        });
+      }
 
       const chkBtn = card.querySelector('.btn-inspect-checkout');
       if (chkBtn) {

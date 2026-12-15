@@ -9,6 +9,7 @@ class InventoryManager {
     this.currentFilters = {
       search: '',
       warehouse: 'all',
+      shelf: 'all',
       status: 'all'
     };
     this.selectedItemIds = new Set();
@@ -18,12 +19,104 @@ class InventoryManager {
   init() {
     this.bindFilters();
     this.bindSelectionControls();
+    this.populateShelfFilter();
     this.renderTable();
+  }
+
+  /**
+   * Rellena dinámicamente el selector de balda/estantería según el almacén elegido
+   * (incluyendo las zonas del plano y cualquier ubicación personalizada en public.items).
+   */
+  populateShelfFilter() {
+    const shelfFilter = document.getElementById('inv-shelf-filter');
+    if (!shelfFilter || !window.store) return;
+
+    const whVal = this.currentFilters.warehouse || 'all';
+    const currentShelf = this.currentFilters.shelf || 'all';
+    shelfFilter.innerHTML = '<option value="all">Balda / Estantería: Todas</option>';
+
+    const addOption = (parent, val, label) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      parent.appendChild(opt);
+    };
+
+    const appendExtraShelvesForWarehouse = (wh, groupEl, knownIdsLower) => {
+      const whItems = window.store.getWarehouseItems(wh);
+      const extras = new Set();
+      whItems.forEach(it => {
+        if (!it.location_shelf) return;
+        const clean = String(it.location_shelf).trim();
+        if (!clean) return;
+        const alreadyInZones = (wh.zones || []).some(z => window.store.matchesShelf(clean, z.id));
+        if (!alreadyInZones && !knownIdsLower.has(clean.toLowerCase())) {
+          knownIdsLower.add(clean.toLowerCase());
+          extras.add(clean);
+        }
+      });
+      Array.from(extras).sort().forEach(sh => addOption(groupEl, sh, sh));
+    };
+
+    if (whVal !== 'all') {
+      const wh = window.store.warehouses.find(
+        w => w.id === whVal || (w.altIds && w.altIds.includes(whVal))
+      );
+      if (wh) {
+        const sectors = {};
+        const known = new Set();
+        (wh.zones || []).forEach(z => {
+          const sec = z.sector || 'Secciones';
+          if (!sectors[sec]) sectors[sec] = [];
+          sectors[sec].push(z);
+          known.add(z.id.toLowerCase());
+        });
+
+        Object.keys(sectors).forEach(secName => {
+          const grp = document.createElement('optgroup');
+          grp.label = secName;
+          sectors[secName].forEach(z => {
+            addOption(grp, z.id, z.name !== z.id ? `${z.id} — ${z.name}` : z.id);
+          });
+          shelfFilter.appendChild(grp);
+        });
+
+        const extraGrp = document.createElement('optgroup');
+        extraGrp.label = 'Otras baldas';
+        appendExtraShelvesForWarehouse(wh, extraGrp, known);
+        if (extraGrp.children.length > 0) shelfFilter.appendChild(extraGrp);
+      }
+    } else {
+      window.store.warehouses.forEach(wh => {
+        const grp = document.createElement('optgroup');
+        grp.label = wh.name;
+        const known = new Set();
+        (wh.zones || []).forEach(z => {
+          known.add(z.id.toLowerCase());
+          addOption(grp, z.id, z.name !== z.id ? `${z.id} — ${z.name}` : z.id);
+        });
+        appendExtraShelvesForWarehouse(wh, grp, known);
+        if (grp.children.length > 0) shelfFilter.appendChild(grp);
+      });
+    }
+
+    const optionValues = Array.from(shelfFilter.options).map(o => o.value);
+    const matchedVal = optionValues.find(v => v === currentShelf) ||
+      optionValues.find(v => v !== 'all' && window.store.matchesShelf(currentShelf, v));
+
+    if (currentShelf !== 'all' && matchedVal) {
+      shelfFilter.value = matchedVal;
+      this.currentFilters.shelf = matchedVal;
+    } else {
+      shelfFilter.value = 'all';
+      this.currentFilters.shelf = 'all';
+    }
   }
 
   bindFilters() {
     const searchInput = document.getElementById('inv-search-input');
     const whFilter = document.getElementById('inv-wh-filter');
+    const shelfFilter = document.getElementById('inv-shelf-filter');
     const statusFilter = document.getElementById('inv-status-filter');
 
     if (searchInput) {
@@ -36,6 +129,14 @@ class InventoryManager {
     if (whFilter) {
       whFilter.addEventListener('change', (e) => {
         this.currentFilters.warehouse = e.target.value;
+        this.populateShelfFilter();
+        this.renderTable();
+      });
+    }
+
+    if (shelfFilter) {
+      shelfFilter.addEventListener('change', (e) => {
+        this.currentFilters.shelf = e.target.value;
         this.renderTable();
       });
     }
@@ -177,6 +278,34 @@ class InventoryManager {
       });
     }
 
+    // Acción: Mover Zona / Almacén
+    const btnMoveSelected = document.getElementById('btn-move-selected-zone');
+    if (btnMoveSelected) {
+      btnMoveSelected.addEventListener('click', () => {
+        if (this.selectedItemIds.size === 0) {
+          alert('Selecciona al menos un material de la tabla para moverlo de zona.');
+          return;
+        }
+        this.openMoveLocationModal(Array.from(this.selectedItemIds));
+      });
+    }
+
+    // Selector dinámico almacén -> sección y envío del modal de traslado
+    const moveWhSelect = document.getElementById('move-target-warehouse');
+    if (moveWhSelect) {
+      moveWhSelect.addEventListener('change', (e) => {
+        if (window.app) window.app.populateSectionDropdown(e.target.value, null, 'move-target-section');
+      });
+    }
+
+    const moveForm = document.getElementById('move-location-form');
+    if (moveForm) {
+      moveForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.handleMoveLocationSubmit();
+      });
+    }
+
     // Acción: Borrar Selección (Solo Administrador)
     const btnDeleteSelected = document.getElementById('btn-delete-selected');
     if (btnDeleteSelected) {
@@ -308,6 +437,7 @@ class InventoryManager {
     const countPill = document.getElementById('count-items-pill');
     if (!tableBody) return;
 
+    this.populateShelfFilter();
     const items = window.store.getItems(this.currentFilters);
     if (countPill) countPill.textContent = items.length;
 
@@ -399,8 +529,12 @@ class InventoryManager {
     this.updateSelectionUI();
 
     const recordsCountElem = document.getElementById('sb-records-count');
+    const rowLimitElem = document.getElementById('sb-row-limit-info');
     if (recordsCountElem && window.app.currentView === 'inventory') {
       recordsCountElem.textContent = `${items.length} registros`;
+    }
+    if (rowLimitElem && window.app.currentView === 'inventory') {
+      rowLimitElem.textContent = `${items.length} filas`;
     }
   }
 
@@ -471,10 +605,6 @@ class InventoryManager {
       this.selectedItemIds.clear();
       this.pendingCheckoutIds = null;
       this.renderTable();
-
-      if (confirm(`Se han extraído ${res.count} materiales correctamente.\nVale oficial: ${res.receiptCode}\n\n¿Deseas generar el vale de salida en formato de impresión / PDF?`)) {
-        this.printBulkCheckoutReceipt(res.receiptCode, borrowerName, borrowerEmail, purpose, res.items);
-      }
 
       if (window.app) window.app.updateDashboardStats();
       if (window.checkoutsManager) window.checkoutsManager.renderActiveCheckoutsTable();
@@ -609,19 +739,111 @@ class InventoryManager {
       placeholderElem.style.display = 'flex';
     }
 
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmtDateTime = (raw) => {
+      if (!raw) return '-';
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return String(raw);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+
     const timelineElem = document.getElementById('modal-item-timeline');
     if (timelineElem) {
       timelineElem.innerHTML = '';
-      const history = item.usage_history || [];
-      if (history.length === 0) {
-        timelineElem.innerHTML = '<div style="color:var(--sb-text-dim); font-size:11px; padding:4px 0;">Sin historial previo registrado.</div>';
+
+      const itemCheckouts = (window.store.checkouts || []).filter(c =>
+        (item.id && c.item_id === item.id) || (item.code && c.item_code === item.code)
+      );
+      const itemLogs = (window.store.auditLogs || []).filter(l =>
+        (item.id && l.item_id === item.id) || (item.code && l.item_code === item.code)
+      );
+
+      const usesCounter = document.getElementById('modal-item-uses-count');
+      if (usesCounter) {
+        const realUses = Math.max(item.use_count || 0, itemCheckouts.filter(c => c.type !== 'mantenimiento').length);
+        usesCounter.textContent = `${realUses} usos`;
+      }
+
+      const events = [];
+      const seenKeys = new Set();
+
+      const pushEvent = (tsRaw, actionLabel, userLabel, noteText, colorHex) => {
+        const d = tsRaw ? new Date(tsRaw) : null;
+        const tsNum = d && !isNaN(d.getTime()) ? d.getTime() : 0;
+        const dateStr = fmtDateTime(tsRaw);
+        const dedupeKey = `${actionLabel}|${dateStr.slice(0, 16)}|${(userLabel || '').toLowerCase()}`;
+        if (seenKeys.has(dedupeKey)) return;
+        seenKeys.add(dedupeKey);
+        events.push({ tsNum, dateStr, actionLabel, userLabel, noteText, colorHex });
+      };
+
+      const actionColor = (act) => {
+        if (act === 'SALIDA') return '#f59e0b';
+        if (act === 'MANTENIMIENTO') return '#38bdf8';
+        if (act === 'EXTRAVIO' || act === 'BAJA') return '#f85149';
+        if (act === 'MODIFICACION') return '#a78bfa';
+        return 'var(--sb-green)';
+      };
+
+      // 1. Eventos desde public.audit_logs
+      itemLogs.forEach(log => {
+        pushEvent(
+          log.created_at,
+          log.action || 'MOVIMIENTO',
+          log.user_name || log.user_email || 'Usuario',
+          log.details || log.action || '',
+          actionColor(log.action)
+        );
+      });
+
+      // 2. Eventos desde public.checkouts (por si no están en los últimos audit_logs)
+      itemCheckouts.forEach(chk => {
+        const isMaint = chk.type === 'mantenimiento' || (chk.purpose && chk.purpose.toLowerCase().includes('mantenimiento'));
+        const outAct = isMaint ? 'MANTENIMIENTO' : 'SALIDA';
+        pushEvent(
+          chk.checkout_time,
+          outAct,
+          chk.borrower_name || chk.borrower_email || 'Profesor',
+          `${chk.purpose || 'Salida'} (Vale ${chk.receipt_code || '-'})`,
+          actionColor(outAct)
+        );
+
+        if (chk.checkin_time) {
+          const inAct = isMaint ? 'FIN_MANTENIMIENTO' : 'DEVOLUCION';
+          pushEvent(
+            chk.checkin_time,
+            inAct,
+            chk.borrower_name || 'Almacén',
+            chk.checkin_notes || 'Material devuelto al almacén',
+            actionColor(inAct)
+          );
+        }
+      });
+
+      // 3. Eventos locales de respaldo si existieran en item.usage_history
+      (item.usage_history || []).forEach(entry => {
+        pushEvent(
+          entry.date,
+          'HISTORIAL',
+          entry.user || 'Sistema',
+          entry.note || '',
+          'var(--sb-green)'
+        );
+      });
+
+      events.sort((a, b) => b.tsNum - a.tsNum);
+
+      if (events.length === 0) {
+        timelineElem.innerHTML = '<div style="color:var(--sb-text-dim); font-size:11px; padding:4px 0;">Sin historial previo registrado en la base de datos.</div>';
       } else {
-        history.forEach(entry => {
+        events.forEach(ev => {
           const div = document.createElement('div');
-          div.style.cssText = 'border-left: 2px solid var(--sb-green); padding-left: 8px; margin-bottom: 6px; font-size: 11.5px;';
+          div.style.cssText = `border-left: 2px solid ${ev.colorHex}; padding-left: 8px; margin-bottom: 7px; font-size: 11.5px;`;
           div.innerHTML = `
-            <div style="color:var(--sb-green); font-family:var(--sb-font-mono); font-size:10.5px;">${entry.date} &bull; ${entry.user}</div>
-            <div style="color:var(--sb-text-main);">${entry.note}</div>
+            <div style="color:${ev.colorHex}; font-family:var(--sb-font-mono); font-size:10.5px; font-weight:600;">
+              [${ev.actionLabel}] ${ev.dateStr} &bull; ${ev.userLabel}
+            </div>
+            <div style="color:var(--sb-text-main);">${ev.noteText}</div>
           `;
           timelineElem.appendChild(div);
         });
@@ -636,6 +858,14 @@ class InventoryManager {
       } else {
         docLinkElem.style.display = 'none';
       }
+    }
+
+    const modalMoveBtn = document.getElementById('modal-item-move-btn');
+    if (modalMoveBtn) {
+      modalMoveBtn.onclick = () => {
+        this.closeModal('item-detail-modal');
+        this.openMoveLocationModal([item.id]);
+      };
     }
 
     const modalActionBtn = document.getElementById('modal-item-action-btn');
@@ -687,6 +917,82 @@ class InventoryManager {
   closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');
+  }
+
+  openMoveLocationModal(itemIds) {
+    const items = (itemIds || []).map(id => window.store.getItemById(id)).filter(Boolean);
+    if (items.length === 0) return;
+
+    this.itemsToMoveIds = items.map(it => it.id);
+    const modal = document.getElementById('move-location-modal');
+    const countEl = document.getElementById('move-items-count');
+    const listEl = document.getElementById('move-items-list');
+    const whSelect = document.getElementById('move-target-warehouse');
+    const reasonInput = document.getElementById('move-location-reason');
+    if (!modal || !whSelect) return;
+
+    if (countEl) countEl.textContent = items.length;
+    if (reasonInput) reasonInput.value = '';
+
+    if (listEl) {
+      listEl.innerHTML = items.map(it => {
+        const wh = window.store.warehouses.find(w => w.id === it.warehouse_id || (w.altIds && w.altIds.includes(it.warehouse_id)));
+        const whLabel = wh ? wh.name : (it.warehouse_id || '-');
+        return `<div style="display:flex; justify-content:space-between; gap:8px; padding:3px 4px; border-bottom:1px solid rgba(255,255,255,0.04);">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><b style="color:var(--sb-green); font-family:var(--sb-font-mono);">${it.code}</b> · ${it.name}</span>
+          <span style="color:var(--sb-text-dim); flex-shrink:0; font-family:var(--sb-font-mono);">${whLabel} (${it.location_shelf || '-'})</span>
+        </div>`;
+      }).join('');
+    }
+
+    const first = items[0];
+    const matchedWh = window.store.warehouses.find(
+      w => w.id === first.warehouse_id || (w.altIds && w.altIds.includes(first.warehouse_id))
+    );
+    const targetWhId = matchedWh ? matchedWh.id : 'alm-principal';
+    whSelect.value = targetWhId;
+
+    if (window.app) {
+      window.app.populateSectionDropdown(targetWhId, first.location_shelf, 'move-target-section');
+    }
+
+    modal.classList.add('active');
+  }
+
+  async handleMoveLocationSubmit() {
+    const whSelect = document.getElementById('move-target-warehouse');
+    const secSelect = document.getElementById('move-target-section');
+    const reasonInput = document.getElementById('move-location-reason');
+    const submitBtn = document.getElementById('btn-confirm-move-location');
+    if (!whSelect || !secSelect || !this.itemsToMoveIds || this.itemsToMoveIds.length === 0) return;
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Guardando...';
+    }
+
+    const res = await window.store.moveItemsLocation(
+      this.itemsToMoveIds,
+      whSelect.value,
+      secSelect.value,
+      reasonInput ? reasonInput.value : ''
+    );
+
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Confirmar Traslado';
+    }
+
+    if (res.success) {
+      this.selectedItemIds.clear();
+      this.itemsToMoveIds = [];
+      this.closeModal('move-location-modal');
+      if (window.app) {
+        window.app.showToast(`${res.count} material(es) trasladado(s) a ${res.warehouseName} (${res.section})`, 'success');
+      }
+    } else if (window.app) {
+      window.app.showToast(res.message || 'No se pudo completar el traslado.', 'warning');
+    }
   }
 
   printInventoryReport() {

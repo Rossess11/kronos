@@ -51,6 +51,14 @@ class CheckoutsManager {
         this.handleBulkCheckin();
       });
     }
+
+    // Botón "PDF Completo" de todo el material en uso
+    const btnPrintAll = document.getElementById('btn-print-all-checkouts');
+    if (btnPrintAll) {
+      btnPrintAll.addEventListener('click', () => {
+        this.printAllActiveCheckoutsPDF();
+      });
+    }
   }
 
   updateSelectionUI() {
@@ -296,6 +304,123 @@ class CheckoutsManager {
             <div class="sig-box">Firma Profesor Solicitante</div>
             <div class="sig-box">VºBº Coordinador de Almacén</div>
           </div>
+        </div>
+        <script>window.onload = function() { window.print(); }</script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
+  }
+
+  printAllActiveCheckoutsPDF() {
+    const activeList = window.store.getActiveCheckouts();
+    if (activeList.length === 0) {
+      if (window.app) {
+        window.app.showToast('No hay material en uso en este momento para generar el PDF.', 'warning');
+      } else {
+        alert('No hay material en uso en este momento.');
+      }
+      return;
+    }
+
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+      alert('Tu navegador bloqueó la ventana emergente de impresión. Permite las ventanas emergentes para generar el PDF.');
+      return;
+    }
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const reportCode = `USO-${pad(now.getHours())}${pad(now.getMinutes())}-${pad(now.getDate())}${pad(now.getMonth() + 1)}${now.getFullYear()}`;
+    const currentUser = (window.authService && window.authService.currentUser)
+      ? `${window.authService.currentUser.full_name} (${window.authService.currentUser.email})`
+      : 'Sistema KRONOS';
+
+    let maintCount = 0;
+    let useCount = 0;
+
+    let rowsHtml = '';
+    activeList.forEach((chk, idx) => {
+      const isMaint = chk.type === 'mantenimiento' || (chk.purpose && chk.purpose.toLowerCase().includes('mantenimiento'));
+      if (isMaint) maintCount++;
+      else useCount++;
+
+      const item = window.store.getItemById(chk.item_id) || window.store.items.find(i => i.code === chk.item_code);
+      const category = item ? item.category : '-';
+      const location = item ? `${item.warehouse_id} (${item.location_shelf})` : '-';
+
+      let formattedTime = chk.checkout_time || '';
+      if (typeof formattedTime === 'string' && formattedTime.includes('T')) {
+        const d = new Date(formattedTime);
+        if (!isNaN(d.getTime())) {
+          formattedTime = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+      }
+
+      rowsHtml += `
+        <tr>
+          <td style="padding:6px; border:1px solid #ccc; text-align:center;">${idx + 1}</td>
+          <td style="padding:6px; border:1px solid #ccc; font-family:monospace;">${chk.receipt_code || '-'}</td>
+          <td style="padding:6px; border:1px solid #ccc; font-family:monospace; font-weight:bold;">${chk.item_code || '-'}</td>
+          <td style="padding:6px; border:1px solid #ccc;"><b>${chk.item_name || '-'}</b><br><small style="color:#555;">${category} &bull; ${location}</small></td>
+          <td style="padding:6px; border:1px solid #ccc;">${chk.borrower_name || '-'}</td>
+          <td style="padding:6px; border:1px solid #ccc;">${chk.purpose || '-'}</td>
+          <td style="padding:6px; border:1px solid #ccc; font-family:monospace; font-size:10px;">${formattedTime}</td>
+          <td style="padding:6px; border:1px solid #ccc; text-transform:uppercase; font-weight:bold;">${isMaint ? 'MANTENIMIENTO' : 'EN USO'}</td>
+        </tr>
+      `;
+    });
+
+    printWin.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Informe Material en Uso - ${reportCode}</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px; color: #111; font-size: 11.5px; }
+          .header { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-start; }
+          .summary { display: flex; gap: 18px; background: #f4f4f4; border: 1px solid #ccc; padding: 8px 12px; margin-bottom: 14px; font-size: 11px; }
+          table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+          th { background-color: #eaeaea; border: 1px solid #bbb; padding: 6px; text-align: left; }
+          .sig { margin-top: 32px; display: flex; justify-content: space-between; }
+          .sig-box { border-top: 1px solid #000; width: 44%; text-align: center; font-size: 11px; padding-top: 5px; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h2 style="margin:0;">CIFP HESPÉRIDES - LISTADO COMPLETO DE MATERIAL EN USO</h2>
+            <div style="color:#444; margin-top:2px;">Departamento de Emergencias y Protección Civil</div>
+            <div style="color:#555; font-size:10.5px; margin-top:4px;">Emitido por: ${currentUser}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-family:monospace; font-weight:bold; background:#eee; border:1px solid #ccc; padding:4px 8px;">REF: ${reportCode}</div>
+            <div style="font-size:10px; margin-top:4px;">${now.toLocaleString()}</div>
+          </div>
+        </div>
+        <div class="summary">
+          <div><b>Total de artículos fuera:</b> ${activeList.length}</div>
+          <div><b>En uso / Práctica:</b> ${useCount}</div>
+          <div><b>En mantenimiento:</b> ${maintCount}</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>VALE / ALBARÁN</th>
+              <th>CÓDIGO</th>
+              <th>MATERIAL / FAMILIA</th>
+              <th>RESPONSABLE</th>
+              <th>MOTIVO / PRÁCTICA</th>
+              <th>FECHA SALIDA</th>
+              <th>ESTADO</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div class="sig">
+          <div class="sig-box">Firma Responsable de Turno</div>
+          <div class="sig-box">VºBº Coordinador de Almacén</div>
         </div>
         <script>window.onload = function() { window.print(); }</script>
       </body>

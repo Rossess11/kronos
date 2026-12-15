@@ -1040,16 +1040,43 @@ input[type="checkbox"]:focus {
 /* ========================================================
    6. VISOR INTERACTIVO DE ALMACENES Y MAPAS VISUALES
    ======================================================== */
+#view-warehouse,
+#view-weekly-check {
+  overflow: hidden;
+}
+
+#view-warehouse > .sb-card-header,
+#view-weekly-check > .sb-card-header {
+  flex-shrink: 0;
+}
+
 .sb-wh-layout {
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#view-weekly-check .sb-wh-layout {
+  grid-template-columns: minmax(0, 1fr) 380px;
 }
 
 @media (max-width: 1024px) {
-  .sb-wh-layout {
+  #view-warehouse,
+  #view-weekly-check {
+    overflow-y: auto;
+  }
+  .sb-wh-layout,
+  #view-weekly-check .sb-wh-layout {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    flex: none;
+    align-items: start;
+    overflow: visible;
   }
 }
 
@@ -1061,12 +1088,18 @@ input[type="checkbox"]:focus {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Contenedor del Plano / Mapa Interactivo */
 .sb-interactive-map-wrapper {
   position: relative;
   width: 100%;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
   background: #0f0f0f;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -1080,7 +1113,7 @@ input[type="checkbox"]:focus {
 .sb-map-inner-canvas {
   position: relative;
   display: inline-block;
-  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .sb-wh-map-img {
@@ -1088,8 +1121,26 @@ input[type="checkbox"]:focus {
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: calc(100vh - 215px);
-  max-height: calc(100dvh - 215px);
+  max-height: calc(100vh - 305px);
+  max-height: calc(100dvh - 305px);
+  max-width: 100cqw;
+  max-height: 100cqh;
+}
+
+@media (max-width: 1024px) {
+  .sb-map-panel {
+    height: auto;
+    overflow: visible;
+  }
+  .sb-interactive-map-wrapper {
+    flex: none;
+    container-type: normal;
+    min-height: 260px;
+  }
+  .sb-wh-map-img {
+    max-width: 100%;
+    max-height: 55dvh;
+  }
 }
 
 /* Capa de Hotspots Interactivos */
@@ -1199,13 +1250,14 @@ input[type="checkbox"]:focus {
 .sb-quick-zones-bar {
   padding-top: 8px;
   border-top: 1px solid var(--sb-border-subtle);
+  flex-shrink: 0;
 }
 
 .sb-zones-pills-wrap {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  max-height: 120px;
+  max-height: 90px;
   overflow-y: auto;
 }
 
@@ -1238,6 +1290,84 @@ input[type="checkbox"]:focus {
   font-weight: 600;
 }
 
+/* Estados visuales para Registro Semanal */
+.sb-map-hotspot.wc-zone-ok {
+  border-color: rgba(62, 207, 142, 0.9);
+  background: rgba(62, 207, 142, 0.24);
+}
+.sb-map-hotspot.wc-zone-partial {
+  border-color: rgba(245, 158, 11, 0.9);
+  background: rgba(245, 158, 11, 0.22);
+}
+.sb-map-hotspot.wc-zone-issue {
+  border-color: rgba(248, 81, 73, 0.95);
+  background: rgba(248, 81, 73, 0.26);
+}
+
+.sb-wc-item-card {
+  background: var(--sb-bg-canvas);
+  border: 1px solid var(--sb-border-subtle);
+  border-radius: 5px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.sb-wc-item-card.state-ok {
+  border-color: rgba(62, 207, 142, 0.45);
+  background: rgba(62, 207, 142, 0.04);
+}
+.sb-wc-item-card.state-missing {
+  border-color: rgba(248, 81, 73, 0.55);
+  background: rgba(248, 81, 73, 0.05);
+}
+.sb-wc-item-card.state-issue {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.05);
+}
+
+.sb-wc-toggle-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.sb-wc-btn {
+  border: 1px solid var(--sb-border-default);
+  background: var(--sb-bg-surface);
+  color: var(--sb-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 4px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  text-align: center;
+}
+.sb-wc-btn:hover {
+  color: var(--sb-text-main);
+  border-color: #4b5563;
+}
+.sb-wc-btn.active-ok {
+  background: rgba(62, 207, 142, 0.18);
+  border-color: var(--sb-green);
+  color: var(--sb-green);
+  font-weight: 600;
+}
+.sb-wc-btn.active-missing {
+  background: rgba(248, 81, 73, 0.18);
+  border-color: #f85149;
+  color: #f85149;
+  font-weight: 600;
+}
+.sb-wc-btn.active-issue {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: #f59e0b;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
 /* Panel Inspector lateral */
 .sb-wh-inspector-panel {
   background: var(--sb-bg-surface);
@@ -1245,6 +1375,8 @@ input[type="checkbox"]:focus {
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1252,6 +1384,7 @@ input[type="checkbox"]:focus {
   padding: 12px;
   border-bottom: 1px solid var(--sb-border-subtle);
   background: var(--sb-bg-subsurface);
+  flex-shrink: 0;
 }
 
 .sb-sector-tag {
@@ -1270,7 +1403,9 @@ input[type="checkbox"]:focus {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 480px;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
 }
 
@@ -1278,6 +1413,17 @@ input[type="checkbox"]:focus {
   padding: 10px;
   border-top: 1px solid var(--sb-border-subtle);
   background: var(--sb-bg-subsurface);
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .sb-wh-inspector-panel {
+    height: auto;
+    min-height: 460px;
+  }
+  .sb-inspector-items-list {
+    max-height: 520px;
+  }
 }
 
 /* Compatibilidad */

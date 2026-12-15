@@ -208,13 +208,25 @@
             <span>Visor de Almacenes</span>
           </a>
 
+          <!-- 6b. Registro Semanal -->
+          <a class="sb-nav-link" data-view="weekly-check" id="nav-item-weekly-check">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+            <span>Registro Semanal</span>
+          </a>
+
           <!-- 7. Dashboard / Métricas -->
           <a class="sb-nav-link" data-view="dashboard" id="nav-item-dashboard">
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
             <span>Métricas & Dashboard</span>
           </a>
 
-          <!-- 8. Configuración Supabase (Solo Admin) -->
+          <!-- 8. Importar / Exportar Base de Datos (Solo Admin) -->
+          <a class="sb-nav-link admin-only" data-view="db-tools" id="nav-item-db-tools">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/></svg>
+            <span>Exportar / Importar BD</span>
+          </a>
+
+          <!-- 9. Configuración Supabase (Solo Admin) -->
           <a class="sb-nav-link admin-only" id="nav-item-settings">
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span>Configuración Supabase</span>
@@ -253,6 +265,10 @@
                 <option value="garaje">Garaje E.9 (Camión BUP)</option>
                 <option value="sala-coordinacion">Sala de Coordinación E.5</option>
                 <option value="seguridad">Seguridad</option>
+              </select>
+
+              <select id="inv-shelf-filter" class="sb-form-select" style="padding: 3px 8px; font-size: 11.5px; height: 30px; max-width: 195px;">
+                <option value="all">Balda / Estantería: Todas</option>
               </select>
 
               <select id="inv-status-filter" class="sb-form-select" style="padding: 3px 8px; font-size: 11.5px; height: 30px;">
@@ -299,6 +315,12 @@
                   </button>
                 </div>
               </div>
+
+              <!-- Botón Mover Zona / Almacén -->
+              <button id="btn-move-selected-zone" class="sb-btn sb-btn-subtle" type="button" title="Mover los materiales seleccionados a otra zona o almacén">
+                <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                <span>Mover Zona</span>
+              </button>
 
               <!-- Botón Borrar Selección (Solo Administrador) -->
               <button id="btn-delete-selected" class="sb-btn sb-btn-danger-subtle admin-only" title="Eliminar materiales seleccionados (Solo Administrador)">
@@ -351,6 +373,12 @@
             </div>
 
             <div class="sb-toolbar-right">
+              <!-- Botón Generar PDF Completo del Material en Uso -->
+              <button id="btn-print-all-checkouts" class="sb-btn sb-btn-subtle" title="Generar PDF completo con todo el material sacado / en uso">
+                <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                <span>PDF Completo</span>
+              </button>
+
               <!-- Botón Seleccionar Todos en Material en Uso -->
               <button id="btn-select-all-en-uso" class="sb-btn sb-btn-subtle" title="Seleccionar todo el material en uso">
                 <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
@@ -408,8 +436,10 @@
                   <label class="sb-form-label">Familia Profesional / Rama *</label>
                   <select id="item-category" class="sb-form-select" required>
                     <option value="Incendios e Industrial">Incendios e Industrial</option>
+                    <option value="Forestales">Forestales</option>
                     <option value="Rescate">Rescate</option>
                     <option value="Sanitario">Sanitario</option>
+                    <option value="Seguridad">Seguridad</option>
                     <option value="Protección Civil">Protección Civil</option>
                   </select>
                 </div>
@@ -496,10 +526,20 @@
                 <option value="MANTENIMIENTO">MANTENIMIENTO</option>
                 <option value="FIN_MANTENIMIENTO">FIN MANTENIMIENTO</option>
                 <option value="MODIFICACION">MODIFICACIÓN</option>
+                <option value="MOVIMIENTO">MOVIMIENTO</option>
+                <option value="REVISION_SEMANAL">REVISIÓN SEMANAL</option>
                 <option value="EXTRAVIO">EXTRAVÍO</option>
                 <option value="ALTA">ALTA</option>
                 <option value="BAJA">BAJA</option>
                 <option value="LOGIN">ACCESO</option>
+              </select>
+
+              <select id="audit-category-filter" class="sb-form-select" style="padding: 3px 8px; font-size: 11.5px; height: 30px;">
+                <option value="all">Familia: Todas</option>
+                <option value="Incendios e Industrial">Incendios e Industrial</option>
+                <option value="Rescate">Rescate</option>
+                <option value="Sanitario">Sanitario</option>
+                <option value="Protección Civil">Protección Civil</option>
               </select>
             </div>
 
@@ -577,7 +617,7 @@
         <!-- ========================================================
              VISTA 6: VISOR INTERACTIVO DE ALMACENES Y PLANOS
              ======================================================== -->
-        <section id="view-warehouse" class="view-panel-container sb-view-panel" style="display: none; flex-direction: column; flex: 1; min-height: 0; padding: 10px 14px; overflow-y: auto;">
+        <section id="view-warehouse" class="view-panel-container sb-view-panel" style="display: none; flex-direction: column; flex: 1; min-height: 0; padding: 10px 14px;">
           <div class="sb-card-header" style="flex-wrap: wrap; gap: 10px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--sb-border-subtle);">
             <div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -648,6 +688,109 @@
         </section>
 
         <!-- ========================================================
+             VISTA 6B: REGISTRO SEMANAL DE COMPROBACIÓN POR MAPAS
+             ======================================================== -->
+        <section id="view-weekly-check" class="view-panel-container sb-view-panel" style="display: none; flex-direction: column; flex: 1; min-height: 0; padding: 10px 14px;">
+          <div class="sb-card-header" style="flex-wrap: wrap; gap: 10px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--sb-border-subtle);">
+            <div style="min-width: 240px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="display: inline-flex; width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
+                <div class="sb-card-title" style="font-size: 15px;">Registro Semanal &bull; <span id="wc-wh-title" style="color: var(--sb-green);">Almacén Principal E.19</span></div>
+                <span id="wc-global-progress-badge" class="sb-badge" style="background: rgba(56, 189, 248, 0.12); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">0 / 0 comprobados</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+                <div style="flex: 1; max-width: 220px; height: 5px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
+                  <div id="wc-progress-bar-fill" style="width: 0%; height: 100%; background: var(--sb-green); transition: width 0.25s ease;"></div>
+                </div>
+                <span id="wc-wh-desc" style="font-size: 11px; color: var(--sb-text-dim);">Selecciona una zona en el plano para comprobar su material</span>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <div id="wc-wh-tabs-container" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+              <button id="btn-wc-reset" type="button" class="sb-btn sb-btn-subtle" style="font-size: 11px;" title="Reiniciar el checklist semanal actual">
+                Reiniciar
+              </button>
+              <button id="btn-wc-generate-report" type="button" class="sb-btn sb-btn-emerald" style="font-size: 11.5px;" title="Guardar registro semanal en BD y generar informe PDF">
+                <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Informe Semanal</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="sb-wh-layout">
+            <!-- Columna Izquierda: Plano Interactivo de Revisión -->
+            <div class="sb-map-panel">
+              <div class="sb-interactive-map-wrapper" id="wc-interactive-map-wrapper">
+                <div id="wc-map-canvas-inner" class="sb-map-inner-canvas">
+                  <img id="wc-map-img" src="assets/almacen-principale19.jpg" alt="Plano de revisión semanal" class="sb-wh-map-img">
+                  <div id="wc-map-hotspots-layer" class="sb-wh-hotspots-layer"></div>
+                </div>
+              </div>
+
+              <div class="sb-quick-zones-bar">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px;">
+                  <span style="font-size: 11px; font-weight: 600; color: var(--sb-text-dim);">Secciones a comprobar:</span>
+                  <div style="display: flex; align-items: center; gap: 10px; font-size: 10.5px; color: var(--sb-text-muted);">
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:7px; height:7px; border-radius:50%; background:var(--sb-green);"></span>Completa OK</span>
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:7px; height:7px; border-radius:50%; background:#f59e0b;"></span>Parcial</span>
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:7px; height:7px; border-radius:50%; background:#f85149;"></span>Falta / Incidencia</span>
+                    <span id="wc-zones-count-pill" style="font-family: var(--sb-font-mono); margin-left: 4px;">0 zonas</span>
+                  </div>
+                </div>
+                <div id="wc-zones-pills-container" class="sb-zones-pills-wrap"></div>
+              </div>
+            </div>
+
+            <!-- Columna Derecha: Checklist de Comprobación de la Zona -->
+            <div class="sb-wh-inspector-panel">
+              <div class="sb-inspector-header">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                  <span id="wc-sector-tag" class="sb-sector-tag">Sector</span>
+                  <span id="wc-zone-progress-badge" class="sb-badge" style="background: rgba(255,255,255,0.06); color: var(--sb-text-muted);">0 / 0 OK</span>
+                </div>
+                <div class="sb-card-title" id="wc-inspector-title" style="color: var(--sb-green); font-size: 15px; margin-top: 4px;">Selecciona una zona</div>
+                <div style="font-size: 11px; color: var(--sb-text-dim); margin-top: 2px;" id="wc-inspector-subtitle">Comprueba físicamente cada elemento en la balda</div>
+              </div>
+
+              <div style="padding: 8px 10px; border-bottom: 1px solid var(--sb-border-subtle); background: var(--sb-bg-canvas); display: flex; gap: 6px; align-items: center;">
+                <input type="text" id="wc-search-input" class="sb-filter-input" placeholder="Filtrar material en zona..." style="flex: 1; height: 28px; font-size: 11px;">
+                <button id="btn-wc-mark-zone-ok" type="button" class="sb-btn sb-btn-emerald" style="padding: 4px 9px; font-size: 11px; flex-shrink: 0; height: 28px;" title="Marcar toda la zona como verificada en su sitio">
+                  Todo OK
+                </button>
+              </div>
+
+              <div id="wc-items-container" class="sb-inspector-items-list"></div>
+
+              <div class="sb-inspector-footer" style="display: flex; flex-direction: column; gap: 8px;">
+                <div id="wc-summary-counters" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; font-size: 10.5px;">
+                  <div style="background: rgba(62, 207, 142, 0.08); border: 1px solid rgba(62, 207, 142, 0.25); border-radius: 4px; padding: 4px 2px;">
+                    <div id="wc-cnt-ok" style="font-weight: 700; color: var(--sb-green); font-family: var(--sb-font-mono);">0</div>
+                    <div style="color: var(--sb-text-dim); font-size: 9.5px;">En sitio</div>
+                  </div>
+                  <div style="background: rgba(248, 81, 73, 0.08); border: 1px solid rgba(248, 81, 73, 0.25); border-radius: 4px; padding: 4px 2px;">
+                    <div id="wc-cnt-missing" style="font-weight: 700; color: #f85149; font-family: var(--sb-font-mono);">0</div>
+                    <div style="color: var(--sb-text-dim); font-size: 9.5px;">Faltan</div>
+                  </div>
+                  <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 4px; padding: 4px 2px;">
+                    <div id="wc-cnt-issue" style="font-weight: 700; color: #fbbf24; font-family: var(--sb-font-mono);">0</div>
+                    <div style="color: var(--sb-text-dim); font-size: 9.5px;">Incidencia</div>
+                  </div>
+                  <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--sb-border-subtle); border-radius: 4px; padding: 4px 2px;">
+                    <div id="wc-cnt-pending" style="font-weight: 700; color: var(--sb-text-muted); font-family: var(--sb-font-mono);">0</div>
+                    <div style="color: var(--sb-text-dim); font-size: 9.5px;">Pendiente</div>
+                  </div>
+                </div>
+                <button id="btn-wc-footer-report" type="button" class="sb-btn sb-btn-emerald" style="width: 100%; justify-content: center; font-size: 11.5px;">
+                  <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span>Finalizar Revisión y Generar Informe</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================
              VISTA 7: MÉTRICAS Y ESTADÍSTICAS (DASHBOARD)
              ======================================================== -->
         <section id="view-dashboard" class="view-panel-container sb-view-panel" style="display: none;">
@@ -677,6 +820,48 @@
             </div>
           </div>
 
+          <!-- Gráfica volumen diario últimos 30 días (Sacados y Mantenimiento) -->
+          <div class="sb-card" style="margin-bottom: 16px; padding: 12px 16px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
+              <div>
+                <div class="sb-card-title">Volumen Diario: Sacados y en Mantenimiento (Últimos 30 días)</div>
+                <div style="font-size: 11px; color: var(--sb-text-dim); margin-top: 2px;">Evolución diaria de artículos fuera de almacén o en revisión técnica</div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 14px; font-size: 11px;">
+                <span style="display: inline-flex; align-items: center; gap: 6px; color: #fbbf24; font-weight: 600;">
+                  <span style="width: 9px; height: 9px; border-radius: 2px; background: #f59e0b; display: inline-block;"></span>
+                  Sacados
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 6px; color: #38bdf8; font-weight: 600;">
+                  <span style="width: 9px; height: 9px; border-radius: 2px; background: #38bdf8; display: inline-block;"></span>
+                  En Mantenimiento
+                </span>
+              </div>
+            </div>
+            <div id="dashboard-30d-chart" style="position: relative; width: 100%; min-height: 340px;">
+              <!-- Gráfica SVG dinámica -->
+            </div>
+          </div>
+
+          <!-- Estadísticas por Categoría Profesional -->
+          <div class="sb-card" style="margin-bottom: 16px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+              <div>
+                <div class="sb-card-title">Estadísticas por Categoría Profesional</div>
+                <div style="font-size: 11px; color: var(--sb-text-dim); margin-top: 2px;">Distribución del catálogo y disponibilidad por familia</div>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 11px; color: var(--sb-text-muted);">
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width:8px; height:8px; border-radius:50%; background:var(--sb-green);"></span>Disponible</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>Sacado</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width:8px; height:8px; border-radius:50%; background:#38bdf8;"></span>Mantenimiento</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width:8px; height:8px; border-radius:50%; background:#f85149;"></span>Extraviado</span>
+              </div>
+            </div>
+            <div id="dashboard-categories-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;">
+              <!-- Tarjetas por categoría dinámicas -->
+            </div>
+          </div>
+
           <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px;">
             <div class="sb-card">
               <div class="sb-card-title" style="margin-bottom: 12px;">Estado por Almacén y Camión</div>
@@ -690,6 +875,116 @@
           </div>
         </section>
 
+        <!-- ========================================================
+             VISTA 8: EXPORTAR E IMPORTAR BASE DE DATOS (SOLO ADMIN)
+             ======================================================== -->
+        <section id="view-db-tools" class="view-panel-container sb-view-panel admin-only" style="display: none;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;">
+            <div class="sb-card" style="margin-bottom: 0;">
+              <div style="font-size: 11px; color: var(--sb-text-muted); font-weight: 500;">ARTÍCULOS (public.items)</div>
+              <div id="dbtools-count-items" style="font-size: 24px; font-weight: 700; color: var(--sb-green); margin-top: 4px; font-family: var(--sb-font-mono);">0</div>
+            </div>
+            <div class="sb-card" style="margin-bottom: 0;">
+              <div style="font-size: 11px; color: var(--sb-text-muted); font-weight: 500;">SALIDAS (public.checkouts)</div>
+              <div id="dbtools-count-checkouts" style="font-size: 24px; font-weight: 700; color: var(--sb-amber); margin-top: 4px; font-family: var(--sb-font-mono);">0</div>
+            </div>
+            <div class="sb-card" style="margin-bottom: 0;">
+              <div style="font-size: 11px; color: var(--sb-text-muted); font-weight: 500;">LOGS (public.audit_logs)</div>
+              <div id="dbtools-count-logs" style="font-size: 24px; font-weight: 700; color: #38bdf8; margin-top: 4px; font-family: var(--sb-font-mono);">0</div>
+            </div>
+            <div class="sb-card" style="margin-bottom: 0;">
+              <div style="font-size: 11px; color: var(--sb-text-muted); font-weight: 500;">USUARIOS (public.profiles)</div>
+              <div id="dbtools-count-profiles" style="font-size: 24px; font-weight: 700; color: var(--sb-text-main); margin-top: 4px; font-family: var(--sb-font-mono);">0</div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+            <!-- Tarjeta Exportar -->
+            <div class="sb-card">
+              <div class="sb-card-header">
+                <div>
+                  <div class="sb-card-title">Exportar Base de Datos</div>
+                  <div style="font-size: 11.5px; color: var(--sb-text-dim); margin-top: 2px;">Descarga copias de seguridad completas o listados compatibles con Excel y SQL.</div>
+                </div>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="background: var(--sb-bg-canvas); border: 1px solid var(--sb-border-subtle); border-radius: 6px; padding: 12px;">
+                  <div style="font-weight: 600; font-size: 13px; color: var(--sb-text-main); margin-bottom: 4px;">Copia de Seguridad Completa (JSON)</div>
+                  <div style="font-size: 11.5px; color: var(--sb-text-muted); margin-bottom: 10px;">Incluye todas las tablas sincronizadas desde Supabase: <code>items</code>, <code>checkouts</code>, <code>audit_logs</code> y <code>profiles</code>. Ideal para restaurar o migrar la app.</div>
+                  <button id="btn-db-export-json" type="button" class="sb-btn sb-btn-emerald">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>Descargar Backup Completo (.json)</span>
+                  </button>
+                </div>
+
+                <div style="background: var(--sb-bg-canvas); border: 1px solid var(--sb-border-subtle); border-radius: 6px; padding: 12px;">
+                  <div style="font-weight: 600; font-size: 13px; color: var(--sb-text-main); margin-bottom: 4px;">Catálogo de Materiales para Excel (CSV)</div>
+                  <div style="font-size: 11.5px; color: var(--sb-text-muted); margin-bottom: 10px;">Exporta todos los artículos de <code>public.items</code> en formato CSV UTF-8 con separador <code>;</code> listo para abrir en Excel.</div>
+                  <button id="btn-db-export-csv" type="button" class="sb-btn sb-btn-subtle">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span>Exportar Inventario Excel (.csv)</span>
+                  </button>
+                </div>
+
+                <div style="background: var(--sb-bg-canvas); border: 1px solid var(--sb-border-subtle); border-radius: 6px; padding: 12px;">
+                  <div style="font-weight: 600; font-size: 13px; color: var(--sb-text-main); margin-bottom: 4px;">Script SQL de Inventario (.sql)</div>
+                  <div style="font-size: 11.5px; color: var(--sb-text-muted); margin-bottom: 10px;">Genera un script SQL ejecutable en el SQL Editor de Supabase con los <code>INSERT ... ON CONFLICT</code> actuales de <code>public.items</code>.</div>
+                  <button id="btn-db-export-sql" type="button" class="sb-btn sb-btn-subtle">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                    <span>Exportar Script SQL (.sql)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tarjeta Importar -->
+            <div class="sb-card">
+              <div class="sb-card-header">
+                <div>
+                  <div class="sb-card-title">Importar Datos a Supabase</div>
+                  <div style="font-size: 11.5px; color: var(--sb-text-dim); margin-top: 2px;">Carga un backup <code>.json</code> de KRONOS o un archivo <code>.csv</code> de materiales directamente a la nube.</div>
+                </div>
+              </div>
+
+              <div class="sb-form-group">
+                <label class="sb-form-label">Archivo a importar (.json o .csv)</label>
+                <input type="file" id="db-import-file" accept=".json,.csv,application/json,text/csv" class="sb-form-input">
+              </div>
+
+              <div class="sb-form-group">
+                <label class="sb-form-label">Modo de importación</label>
+                <select id="db-import-mode" class="sb-form-select">
+                  <option value="upsert">Actualizar existentes e insertar nuevos (Upsert seguro)</option>
+                  <option value="insert_ignore">Solo insertar nuevos (Ignorar códigos/IDs existentes)</option>
+                </select>
+              </div>
+
+              <div id="db-import-preview" style="display: none; background: var(--sb-bg-canvas); border: 1px solid var(--sb-border-default); border-radius: 6px; padding: 12px; margin-bottom: 12px; font-size: 12px;">
+                <!-- Resumen dinámico de archivo seleccionado -->
+              </div>
+
+              <div id="db-import-progress-wrap" style="display: none; margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px;">
+                  <span id="db-import-progress-label" style="color: var(--sb-green);">Importando...</span>
+                  <span id="db-import-progress-pct" style="font-family: var(--sb-font-mono);">0%</span>
+                </div>
+                <div style="width: 100%; height: 6px; background: #1e1e1e; border-radius: 4px; overflow: hidden;">
+                  <div id="db-import-progress-bar" style="width: 0%; height: 100%; background: var(--sb-green); transition: width 0.15s ease;"></div>
+                </div>
+              </div>
+
+              <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button id="btn-db-import-clear" type="button" class="sb-btn sb-btn-subtle" style="display: none;">Limpiar</button>
+                <button id="btn-db-import-run" type="button" class="sb-btn sb-btn-emerald" disabled>
+                  <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                  <span>Importar a Base de Datos</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- STATUSBAR INFERIOR EN ESPAÑOL -->
         <footer class="sb-statusbar">
           <div class="sb-statusbar-left">
@@ -699,9 +994,9 @@
               <button class="sb-page-arrow" title="Página siguiente">&gt;</button>
             </div>
             <span>&bull;</span>
-            <span id="sb-row-limit-info">100 filas</span>
+            <span id="sb-row-limit-info">Catálogo completo</span>
             <span>&bull;</span>
-            <span id="sb-records-count">1.700 registros</span>
+            <span id="sb-records-count">0 registros</span>
           </div>
 
           <div class="sb-statusbar-right">
@@ -816,6 +1111,10 @@
         <a id="modal-item-doc-link" href="#" target="_blank" class="sb-btn sb-btn-subtle" style="display: none; margin-right: auto;">
           Ver Ficha Técnica PDF
         </a>
+        <button id="modal-item-move-btn" type="button" class="sb-btn sb-btn-subtle" title="Cambiar almacén o sección de este artículo">
+          <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+          <span>Mover Zona</span>
+        </button>
         <button class="sb-btn sb-btn-subtle" onclick="window.inventoryManager.closeModal('item-detail-modal')">Cerrar</button>
         <button id="modal-item-action-btn" class="sb-btn sb-btn-emerald">Sacar Material</button>
       </div>
@@ -919,14 +1218,60 @@
     </div>
   </div>
 
+  <!-- Modal 5: Cambiar Ubicación / Zona de Material -->
+  <div id="move-location-modal" class="sb-modal-overlay">
+    <div class="sb-modal-dialog" style="max-width: 520px;">
+      <div class="sb-modal-header">
+        <h3>Cambiar Ubicación / Zona</h3>
+        <button class="sb-page-arrow modal-close-btn">&times;</button>
+      </div>
+      <form id="move-location-form">
+        <div class="sb-modal-body">
+          <div style="font-size: 12px; color: var(--sb-text-muted); margin-bottom: 10px;">
+            Materiales a trasladar (<span id="move-items-count" style="color: var(--sb-green); font-weight: 700;">0</span>):
+          </div>
+          <div id="move-items-list" style="max-height: 120px; overflow-y: auto; background: var(--sb-bg-canvas); border: 1px solid var(--sb-border-subtle); border-radius: 4px; padding: 8px; margin-bottom: 14px; font-size: 11.5px; display: flex; flex-direction: column; gap: 4px;"></div>
+
+          <div class="sb-form-group">
+            <label class="sb-form-label" for="move-target-warehouse">Almacén / Instalación de destino *</label>
+            <select id="move-target-warehouse" class="sb-form-select" required>
+              <option value="alm-principal">Almacén Principal E.19</option>
+              <option value="alm-forestales">Almacén Forestales E.14</option>
+              <option value="contenedor">Contenedores</option>
+              <option value="garaje">Garaje E.9 (Camión BUP)</option>
+              <option value="sala-coordinacion">Sala de Coordinación E.5</option>
+              <option value="seguridad">Seguridad</option>
+            </select>
+          </div>
+
+          <div class="sb-form-group">
+            <label class="sb-form-label" for="move-target-section">Sección / Zona de destino *</label>
+            <select id="move-target-section" class="sb-form-select" required></select>
+          </div>
+
+          <div class="sb-form-group" style="margin-bottom: 0;">
+            <label class="sb-form-label" for="move-location-reason">Motivo u observación del traslado (Opcional)</label>
+            <input type="text" id="move-location-reason" class="sb-form-input" placeholder="Ej: Reubicación operativa tras práctica">
+          </div>
+        </div>
+        <div class="sb-modal-footer">
+          <button type="button" class="sb-btn sb-btn-subtle" onclick="window.app.closeModal('move-location-modal')">Cancelar</button>
+          <button type="submit" id="btn-confirm-move-location" class="sb-btn sb-btn-emerald">Confirmar Traslado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="js/supabase-client.js"></script>
   <script src="js/store.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/warehouse-map.js"></script>
+  <script src="js/weekly-check.js"></script>
   <script src="js/inventory.js"></script>
   <script src="js/checkouts.js"></script>
   <script src="js/audit.js"></script>
+  <script src="js/db-tools.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

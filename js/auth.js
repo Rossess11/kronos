@@ -179,7 +179,9 @@ class AuthService {
             elem.style.display = 'none';
           } else {
             const activeView = window.app ? window.app.currentView : 'inventory';
-            elem.style.display = (elem.id === `view-${activeView}`) ? 'flex' : 'none';
+            elem.style.display = (elem.id === `view-${activeView}`)
+              ? (elem.id === 'view-teachers' ? 'flex' : 'block')
+              : 'none';
           }
           return;
         }
@@ -187,7 +189,7 @@ class AuthService {
       });
 
       if (!this.isAdmin()) {
-        if (window.app && (window.app.currentView === 'teachers' || window.app.currentView === 'settings')) {
+        if (window.app && (window.app.currentView === 'teachers' || window.app.currentView === 'settings' || window.app.currentView === 'db-tools')) {
           window.app.switchView('inventory');
         }
       }

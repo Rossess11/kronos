@@ -742,9 +742,15 @@ class Store {
     if (window.warehouseMapViewer && window.app && window.app.currentView === 'warehouse') {
       window.warehouseMapViewer.renderWarehouseView(window.warehouseMapViewer.currentWarehouseId);
     }
+    if (window.weeklyCheckManager && window.app && window.app.currentView === 'weekly-check') {
+      window.weeklyCheckManager.render();
+    }
     if (window.app) {
       window.app.updateDashboardStats();
       window.app.renderUsersList();
+    }
+    if (window.dbToolsManager) {
+      window.dbToolsManager.refreshCounts();
     }
   }
 
@@ -809,23 +815,31 @@ class Store {
 
         const client = window.supabaseService.client;
 
-        // 1. Sincronizar Inventario (items)
-        const { data: dbItems, error: itemsErr } = await client
-          .from('items')
-          .select('*')
-          .order('code', { ascending: true });
+        // Helper para cargar todas las filas superando el límite por defecto de 1.000 de Supabase
+        const fetchAllRows = async (tableName, orderCol, ascending = true) => {
+          const pageSize = 1000;
+          let allRows = [];
+          let from = 0;
+          while (true) {
+            const { data, error } = await client
+              .from(tableName)
+              .select('*')
+              .order(orderCol, { ascending })
+              .range(from, from + pageSize - 1);
+            if (error) throw error;
+            const batch = Array.isArray(data) ? data : [];
+            allRows = allRows.concat(batch);
+            if (batch.length < pageSize) break;
+            from += pageSize;
+          }
+          return allRows;
+        };
 
-        if (itemsErr) throw itemsErr;
-        this.items = Array.isArray(dbItems) ? dbItems : [];
+        // 1. Sincronizar Inventario completo (items, >1000 filas)
+        this.items = await fetchAllRows('items', 'code', true);
 
-        // 2. Sincronizar Material en Uso (checkouts)
-        const { data: dbCheckouts, error: chkErr } = await client
-          .from('checkouts')
-          .select('*')
-          .order('checkout_time', { ascending: false });
-
-        if (chkErr) throw chkErr;
-        this.checkouts = Array.isArray(dbCheckouts) ? dbCheckouts : [];
+        // 2. Sincronizar Material en Uso completo (checkouts)
+        this.checkouts = await fetchAllRows('checkouts', 'checkout_time', false);
 
         // 3. Sincronizar Logs Compartidos (audit_logs) para TODOS los usuarios
         const { data: dbLogs, error: logsErr } = await client
@@ -895,6 +909,7 @@ class Store {
       result = result.filter(item => 
         (item.name && item.name.toLowerCase().includes(q)) ||
         (item.code && item.code.toLowerCase().includes(q)) ||
+        (item.category && item.category.toLowerCase().includes(q)) ||
         (item.serial_number && item.serial_number.toLowerCase().includes(q)) ||
         (item.supplier && item.supplier.toLowerCase().includes(q)) ||
         (item.location_shelf && item.location_shelf.toLowerCase().includes(q))
@@ -913,8 +928,7 @@ class Store {
     }
 
     if (filters.shelf && filters.shelf !== 'all') {
-      const s = filters.shelf.toLowerCase().trim();
-      result = result.filter(item => item.location_shelf && item.location_shelf.toLowerCase() === s);
+      result = result.filter(item => this.matchesShelf(item.location_shelf, filters.shelf));
     }
 
     if (filters.category && filters.category !== 'all') {
@@ -960,9 +974,10 @@ class Store {
 
     this.addAuditLog('ALTA', item.code, item.name, `Material dado de alta en ${item.warehouse_id} sección ${item.location_shelf}`, item.id);
 
-    // Si está conectado a Supabase, enviar inserción
+    // Si está conectado a Supabase, enviar inserción sin campos solo-UI (usage_history)
     if (window.supabaseService && window.supabaseService.isOnline()) {
-      window.supabaseService.client.from('items').insert([item]).then(({ error }) => {
+      const { usage_history, ...dbItem } = item;
+      window.supabaseService.client.from('items').insert([dbItem]).then(({ error }) => {
         if (error) console.error('Error guardando item en Supabase:', error);
       });
     }
@@ -1788,6 +1803,247 @@ class Store {
       maintenance,
       weeklyCheckouts
     };
+  }
+
+  getDailyVolumeStats(days = 30) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+
+    const buckets = [];
+    for (let offset = days - 1; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+      const startMs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+      const endMs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+      const dateKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      buckets.push({
+        dateKey,
+        label: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`,
+        startMs,
+        endMs,
+        takenSet: new Set(),
+        maintSet: new Set()
+      });
+    }
+
+    const activeCheckoutItemIds = new Set();
+
+    // 1. Reconstruir volumen diario por intervalos reales de checkouts (sacados y mantenimiento)
+    (this.checkouts || []).forEach(chk => {
+      const startMs = chk.checkout_time ? new Date(chk.checkout_time).getTime() : NaN;
+      if (isNaN(startMs)) return;
+
+      const isActive = chk.status === 'activo' || !chk.checkin_time;
+      const endMs = chk.checkin_time ? new Date(chk.checkin_time).getTime() : todayEnd;
+      const validEndMs = isNaN(endMs) ? todayEnd : endMs;
+      const isMaint = chk.type === 'mantenimiento' || (chk.purpose && chk.purpose.toLowerCase().includes('mantenimiento'));
+      const itemKey = chk.item_id || chk.item_code || chk.id;
+
+      if (isActive && itemKey) {
+        activeCheckoutItemIds.add(itemKey);
+      }
+
+      buckets.forEach(b => {
+        if (startMs <= b.endMs && validEndMs >= b.startMs) {
+          if (isMaint) b.maintSet.add(itemKey);
+          else b.takenSet.add(itemKey);
+        }
+      });
+    });
+
+    // 2. Asegurar artículos actualmente sacados o en mantenimiento si no tuvieran fila activa en checkouts
+    (this.items || []).forEach(it => {
+      if (it.status !== 'sacado' && it.status !== 'mantenimiento') return;
+      if (activeCheckoutItemIds.has(it.id) || activeCheckoutItemIds.has(it.code)) return;
+
+      const parsedStart = it.checkout_time ? new Date(it.checkout_time).getTime() : buckets[buckets.length - 1].startMs;
+      const startMs = isNaN(parsedStart) ? buckets[buckets.length - 1].startMs : parsedStart;
+      const itemKey = it.id || it.code;
+
+      buckets.forEach(b => {
+        if (startMs <= b.endMs && todayEnd >= b.startMs) {
+          if (it.status === 'mantenimiento') b.maintSet.add(itemKey);
+          else b.takenSet.add(itemKey);
+        }
+      });
+    });
+
+    // 3. Incluir eventos diarios registrados en audit_logs (SALIDA / MANTENIMIENTO) que no estén ya contados
+    (this.auditLogs || []).forEach(log => {
+      if (log.action !== 'SALIDA' && log.action !== 'MANTENIMIENTO') return;
+      const ts = log.created_at ? new Date(log.created_at).getTime() : NaN;
+      if (isNaN(ts)) return;
+      const itemKey = (log.item_id && log.item_id !== 'N/A') ? log.item_id : (log.item_code || log.id);
+
+      buckets.forEach(b => {
+        if (ts >= b.startMs && ts <= b.endMs) {
+          if (log.action === 'MANTENIMIENTO') b.maintSet.add(itemKey);
+          else b.takenSet.add(itemKey);
+        }
+      });
+    });
+
+    return buckets.map(b => ({
+      dateKey: b.dateKey,
+      label: b.label,
+      taken: b.takenSet.size,
+      maintenance: b.maintSet.size
+    }));
+  }
+
+  /**
+   * Mueve uno o varios artículos a otro almacén y/o sección del mapa,
+   * registrando la trazabilidad en public.audit_logs y sincronizando public.items.
+   */
+  async moveItemsLocation(itemIds, targetWarehouseId, targetSection, reason = '') {
+    if (!this.requireSupabase()) {
+      return { success: false, count: 0, message: 'Sin conexión con Supabase' };
+    }
+    if (!Array.isArray(itemIds) || itemIds.length === 0) {
+      return { success: false, count: 0, message: 'No se seleccionó ningún material.' };
+    }
+    if (!targetWarehouseId || !targetSection) {
+      return { success: false, count: 0, message: 'Selecciona el almacén y la sección de destino.' };
+    }
+
+    const targetWh = this.warehouses.find(
+      w => w.id === targetWarehouseId || (w.altIds && w.altIds.includes(targetWarehouseId))
+    );
+    const canonicalWhId = targetWh ? targetWh.id : targetWarehouseId;
+    const targetWhLabel = targetWh ? targetWh.name : canonicalWhId;
+    const cleanReason = (reason || '').trim();
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const nowFormatted = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const actorName = this.currentUser ? this.currentUser.full_name : 'Usuario';
+
+    const movedItems = [];
+    const rollbackSnapshots = [];
+
+    itemIds.forEach(id => {
+      const item = this.getItemById(id);
+      if (!item) return;
+
+      const oldWhId = item.warehouse_id;
+      const oldShelf = item.location_shelf || '-';
+      const sameWh = oldWhId === canonicalWhId || (targetWh && targetWh.altIds && targetWh.altIds.includes(oldWhId));
+      const sameShelf = oldShelf.toLowerCase() === String(targetSection).trim().toLowerCase();
+      if (sameWh && sameShelf) return;
+
+      const oldWhObj = this.warehouses.find(
+        w => w.id === oldWhId || (w.altIds && w.altIds.includes(oldWhId))
+      );
+      const oldWhLabel = oldWhObj ? oldWhObj.name : (oldWhId || 'Sin almacén');
+
+      rollbackSnapshots.push({
+        item,
+        oldWhId,
+        oldShelf
+      });
+
+      item.warehouse_id = canonicalWhId;
+      item.location_shelf = targetSection;
+
+      if (!item.usage_history) item.usage_history = [];
+      item.usage_history.unshift({
+        date: nowFormatted,
+        user: actorName,
+        note: `Traslado: ${oldWhLabel} (${oldShelf}) → ${targetWhLabel} (${targetSection})${cleanReason ? ' - ' + cleanReason : ''}`
+      });
+
+      movedItems.push({
+        item,
+        oldWhLabel,
+        oldShelf
+      });
+    });
+
+    if (movedItems.length === 0) {
+      return {
+        success: false,
+        count: 0,
+        message: 'Los artículos seleccionados ya están ubicados en esa misma zona.'
+      };
+    }
+
+    // Sincronizar con public.items en Supabase
+    if (window.supabaseService && window.supabaseService.isOnline()) {
+      const client = window.supabaseService.client;
+      const movedRefs = movedItems.map(entry => entry.item);
+      const validUuids = movedRefs.filter(it => this.isValidUUID(it.id)).map(it => it.id);
+      const nonUuidCodes = movedRefs.filter(it => !this.isValidUUID(it.id) && it.code).map(it => it.code);
+      const patch = {
+        warehouse_id: canonicalWhId,
+        location_shelf: targetSection
+      };
+
+      try {
+        if (validUuids.length > 0) {
+          const { error } = await client.from('items').update(patch).in('id', validUuids);
+          if (error) throw error;
+        }
+        if (nonUuidCodes.length > 0) {
+          const { error } = await client.from('items').update(patch).in('code', nonUuidCodes);
+          if (error) throw error;
+        }
+      } catch (err) {
+        console.error('Error actualizando ubicación en Supabase:', err);
+        rollbackSnapshots.forEach(snap => {
+          snap.item.warehouse_id = snap.oldWhId;
+          snap.item.location_shelf = snap.oldShelf;
+          if (Array.isArray(snap.item.usage_history)) snap.item.usage_history.shift();
+        });
+        return {
+          success: false,
+          count: 0,
+          message: err && err.message ? err.message : 'No se pudo actualizar la ubicación en Supabase.'
+        };
+      }
+    }
+
+    movedItems.forEach(({ item, oldWhLabel, oldShelf }) => {
+      const details = `Ubicación cambiada: ${oldWhLabel} (${oldShelf}) → ${targetWhLabel} (${targetSection})${cleanReason ? '. Motivo: ' + cleanReason : ''}`;
+      this.addAuditLog('MOVIMIENTO', item.code, item.name, details, item.id);
+    });
+
+    this.saveToStorage();
+    this.refreshAllActiveViews();
+    return { success: true, count: movedItems.length, warehouseName: targetWhLabel, section: targetSection };
+  }
+
+  /**
+   * Devuelve todos los artículos asignados a un almacén (incluyendo altIds históricos).
+   */
+  getWarehouseItems(warehouseOrId) {
+    const wh = typeof warehouseOrId === 'string'
+      ? this.warehouses.find(w => w.id === warehouseOrId || (w.altIds && w.altIds.includes(warehouseOrId)))
+      : warehouseOrId;
+    if (!wh) return [];
+
+    return this.items.filter(it => {
+      if (it.warehouse_id === wh.id) return true;
+      if (wh.altIds && wh.altIds.includes(it.warehouse_id)) return true;
+      return false;
+    });
+  }
+
+  /**
+   * Compara de forma normalizada una ubicación de balda/sección (ej. "A.1" vs "Balda A.1").
+   */
+  matchesShelf(locationShelf, targetShelf) {
+    if (!locationShelf || !targetShelf) return false;
+    const sLower = String(locationShelf).toLowerCase().trim();
+    const zLower = String(targetShelf).toLowerCase().trim();
+    return sLower === zLower || sLower === `balda ${zLower}` || sLower.replace(/\s+/g, '') === zLower.replace(/\s+/g, '');
+  }
+
+  /**
+   * Devuelve todos los artículos de una zona/sección concreta de un almacén.
+   */
+  getItemsInZone(warehouseOrId, zoneId) {
+    const whItems = this.getWarehouseItems(warehouseOrId);
+    return whItems.filter(it => this.matchesShelf(it.location_shelf, zoneId));
   }
 }
 

@@ -21,9 +21,11 @@ class App {
     this.updateOnlineCount();
 
     if (window.warehouseMapViewer) window.warehouseMapViewer.init();
+    if (window.weeklyCheckManager) window.weeklyCheckManager.init();
     if (window.inventoryManager) window.inventoryManager.init();
     if (window.checkoutsManager) window.checkoutsManager.init();
     if (window.auditManager) window.auditManager.init();
+    if (window.dbToolsManager) window.dbToolsManager.init();
 
     // Verificación estricta de conexión con Supabase al arrancar
     if (window.authService) {
@@ -286,7 +288,7 @@ class App {
     document.querySelectorAll('.view-panel-container').forEach(panel => {
       const isTarget = panel.id === `view-${viewName}`;
       if (isTarget) {
-        panel.style.display = (viewName === 'inventory' || viewName === 'checkouts' || viewName === 'audit' || viewName === 'teachers') ? 'flex' : 'block';
+        panel.style.display = (viewName === 'inventory' || viewName === 'checkouts' || viewName === 'audit' || viewName === 'teachers' || viewName === 'warehouse' || viewName === 'weekly-check') ? 'flex' : 'block';
       } else {
         panel.style.display = 'none';
       }
@@ -300,7 +302,9 @@ class App {
       audit: 'public.audit_logs',
       teachers: 'public.profiles',
       warehouse: 'public.warehouses_map',
+      'weekly-check': 'public.registro_semanal',
       dashboard: 'public.dashboard_stats',
+      'db-tools': 'public.backup_import_export',
       'add-item': 'public.items (Añadir)'
     };
 
@@ -319,11 +323,17 @@ class App {
     } else if (viewName === 'warehouse' && window.warehouseMapViewer) {
       window.warehouseMapViewer.renderWarehouseView(window.warehouseMapViewer.currentWarehouseId);
       if (window.store) window.store.trySupabaseSync(false);
+    } else if (viewName === 'weekly-check' && window.weeklyCheckManager) {
+      window.weeklyCheckManager.render();
+      if (window.store) window.store.trySupabaseSync(false);
     } else if (viewName === 'dashboard') {
       this.updateDashboardStats();
       if (window.store) window.store.trySupabaseSync(false);
     } else if (viewName === 'teachers') {
       this.renderUsersList();
+      if (window.store) window.store.trySupabaseSync(false);
+    } else if (viewName === 'db-tools') {
+      if (window.dbToolsManager) window.dbToolsManager.refreshCounts();
       if (window.store) window.store.trySupabaseSync(false);
     } else if (viewName === 'add-item') {
       const whSelect = document.getElementById('item-warehouse');
@@ -334,8 +344,8 @@ class App {
     }
   }
 
-  populateSectionDropdown(warehouseId, preselectSection = null) {
-    const shelfSelect = document.getElementById('item-shelf');
+  populateSectionDropdown(warehouseId, preselectSection = null, targetSelectId = 'item-shelf') {
+    const shelfSelect = document.getElementById(targetSelectId);
     if (!shelfSelect || !window.store) return;
 
     const wh = window.store.warehouses.find(w => w.id === warehouseId || (w.altIds && w.altIds.includes(warehouseId)));
@@ -367,7 +377,14 @@ class App {
       shelfSelect.appendChild(opt);
     }
 
-    if (preselectSection) {
+    if (preselectSection && wh && wh.zones) {
+      const cleanPre = String(preselectSection).trim().toLowerCase();
+      const matched = wh.zones.find(z => {
+        const zid = z.id.toLowerCase();
+        return cleanPre === zid || cleanPre === 'balda ' + zid || cleanPre.replace(/\s+/g, '') === zid.replace(/\s+/g, '');
+      });
+      shelfSelect.value = matched ? matched.id : preselectSection;
+    } else if (preselectSection) {
       shelfSelect.value = preselectSection;
     }
   }
@@ -384,6 +401,12 @@ class App {
     if (elAvailable) elAvailable.textContent = stats.available;
     if (elTaken) elTaken.textContent = stats.taken;
     if (elLost) elLost.textContent = stats.lost + stats.maintenance;
+
+    // Gráfica últimos 30 días (Sacados y Mantenimiento)
+    this.renderDashboard30DayChart();
+
+    // Estadísticas por Categoría Profesional
+    this.renderDashboardCategoryStats(stats.total);
 
     // Mini almacenes en Dashboard
     const whQuickGrid = document.getElementById('dashboard-wh-quick-grid');
@@ -424,6 +447,225 @@ class App {
         recentLogsContainer.appendChild(div);
       });
     }
+  }
+
+  renderDashboardCategoryStats(totalCatalog) {
+    const grid = document.getElementById('dashboard-categories-grid');
+    if (!grid || !window.store) return;
+
+    const map = {};
+    (window.store.items || []).forEach(it => {
+      const cat = (it.category || 'Sin Categoría').trim();
+      if (!map[cat]) {
+        map[cat] = { name: cat, total: 0, available: 0, taken: 0, maintenance: 0, lost: 0 };
+      }
+      const entry = map[cat];
+      entry.total++;
+      if (it.status === 'disponible') entry.available++;
+      else if (it.status === 'sacado') entry.taken++;
+      else if (it.status === 'mantenimiento' || it.status === 'en_mantenimiento') entry.maintenance++;
+      else if (it.status === 'extraviado') entry.lost++;
+    });
+
+    const categories = Object.values(map).sort((a, b) => b.total - a.total);
+    grid.innerHTML = '';
+
+    if (categories.length === 0) {
+      grid.innerHTML = '<div style="color:var(--sb-text-dim); font-size:12px;">No hay artículos registrados para agrupar por categoría.</div>';
+      return;
+    }
+
+    categories.forEach(cat => {
+      const sharePct = totalCatalog > 0 ? Math.round((cat.total / totalCatalog) * 100) : 0;
+      const pctAvail = (cat.available / cat.total) * 100;
+      const pctTaken = (cat.taken / cat.total) * 100;
+      const pctMaint = (cat.maintenance / cat.total) * 100;
+      const pctLost = (cat.lost / cat.total) * 100;
+
+      const card = document.createElement('div');
+      card.style.cssText = 'background:var(--sb-bg-canvas); border:1px solid var(--sb-border-subtle); border-radius:6px; padding:10px 12px; cursor:pointer; transition:border-color 0.15s ease;';
+      card.title = `Ver materiales de ${cat.name} en Inventario`;
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:6px;">
+          <div style="font-weight:600; font-size:12.5px; color:var(--sb-text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cat.name}</div>
+          <div style="font-family:var(--sb-font-mono); font-size:12px; color:var(--sb-text-muted); white-space:nowrap;">
+            <b style="color:var(--sb-text-main); font-size:14px;">${cat.total}</b> (${sharePct}%)
+          </div>
+        </div>
+        <div style="display:flex; width:100%; height:6px; border-radius:3px; overflow:hidden; background:#1c1c1c; margin-bottom:8px;">
+          ${pctAvail > 0 ? `<div style="width:${pctAvail.toFixed(1)}%; background:var(--sb-green);"></div>` : ''}
+          ${pctTaken > 0 ? `<div style="width:${pctTaken.toFixed(1)}%; background:#f59e0b;"></div>` : ''}
+          ${pctMaint > 0 ? `<div style="width:${pctMaint.toFixed(1)}%; background:#38bdf8;"></div>` : ''}
+          ${pctLost > 0 ? `<div style="width:${pctLost.toFixed(1)}%; background:#f85149;"></div>` : ''}
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:10.5px; font-family:var(--sb-font-mono);">
+          <span style="color:var(--sb-green);">${cat.available} disp.</span>
+          <span style="color:${cat.taken > 0 ? '#fbbf24' : 'var(--sb-text-dim)'};">${cat.taken} sac.</span>
+          <span style="color:${cat.maintenance > 0 ? '#38bdf8' : 'var(--sb-text-dim)'};">${cat.maintenance} mant.</span>
+          <span style="color:${cat.lost > 0 ? '#f85149' : 'var(--sb-text-dim)'};">${cat.lost} extr.</span>
+        </div>
+      `;
+
+      card.addEventListener('mouseenter', () => { card.style.borderColor = 'var(--sb-green)'; });
+      card.addEventListener('mouseleave', () => { card.style.borderColor = 'var(--sb-border-subtle)'; });
+      card.addEventListener('click', () => {
+        const searchInput = document.getElementById('inv-search-input');
+        if (searchInput && window.inventoryManager) {
+          searchInput.value = cat.name;
+          window.inventoryManager.currentFilters.search = cat.name;
+          this.switchView('inventory');
+        }
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  renderDashboard30DayChart() {
+    const container = document.getElementById('dashboard-30d-chart');
+    if (!container || !window.store || typeof window.store.getDailyVolumeStats !== 'function') return;
+
+    const series = window.store.getDailyVolumeStats(30);
+    const maxVal = Math.max(4, ...series.map(d => Math.max(d.taken, d.maintenance)));
+    const yMax = Math.ceil(maxVal * 1.15);
+
+    const svgW = 980;
+    const svgH = 382;
+    const padL = 28;
+    const padR = 12;
+    const padT = 12;
+    const padB = 24;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+    const slotW = plotW / Math.max(1, series.length - 1);
+    const baseY = padT + plotH;
+
+    const yGridSteps = 5;
+    let gridLines = '';
+    for (let i = 0; i <= yGridSteps; i++) {
+      const val = Math.round((yMax / yGridSteps) * i);
+      const yPos = padT + plotH - (val / yMax) * plotH;
+      gridLines += `
+        <line x1="${padL}" y1="${yPos}" x2="${svgW - padR}" y2="${yPos}" stroke="#262626" stroke-dasharray="${i === 0 ? '' : '3,3'}" />
+        <text x="${padL - 5}" y="${yPos + 2.5}" text-anchor="end" fill="#6b7280" font-size="8.5" font-family="var(--sb-font-mono)">${val}</text>
+      `;
+    }
+
+    const coords = series.map((pt, idx) => {
+      const x = padL + idx * slotW;
+      const yTaken = padT + plotH - (pt.taken / yMax) * plotH;
+      const yMaint = padT + plotH - (pt.maintenance / yMax) * plotH;
+      return { ...pt, x, yTaken, yMaint };
+    });
+
+    const buildLinePath = (pts, keyY) =>
+      pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p[keyY].toFixed(1)}`).join(' ');
+
+    const buildAreaPath = (pts, keyY) => {
+      if (pts.length === 0) return '';
+      const line = buildLinePath(pts, keyY);
+      return `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`;
+    };
+
+    const takenLinePath = buildLinePath(coords, 'yTaken');
+    const maintLinePath = buildLinePath(coords, 'yMaint');
+    const takenAreaPath = buildAreaPath(coords, 'yTaken');
+    const maintAreaPath = buildAreaPath(coords, 'yMaint');
+
+    let dotsSvg = '';
+    let labelsSvg = '';
+    let hoverZonesSvg = '';
+    const hoverSlotW = plotW / series.length;
+
+    coords.forEach((pt, idx) => {
+      if (pt.taken > 0 || idx === coords.length - 1) {
+        dotsSvg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.yTaken.toFixed(1)}" r="2.2" fill="#f59e0b" stroke="#111111" stroke-width="0.9"></circle>`;
+      }
+      if (pt.maintenance > 0 || idx === coords.length - 1) {
+        dotsSvg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.yMaint.toFixed(1)}" r="2.2" fill="#38bdf8" stroke="#111111" stroke-width="0.9"></circle>`;
+      }
+
+      if (idx === 0 || idx === coords.length - 1 || idx % 5 === 0) {
+        labelsSvg += `<text x="${pt.x.toFixed(1)}" y="${svgH - 6}" text-anchor="middle" fill="#8b949e" font-size="8.5" font-family="var(--sb-font-mono)">${pt.label}</text>`;
+      }
+
+      const zoneX = Math.max(padL, pt.x - hoverSlotW / 2);
+      hoverZonesSvg += `
+        <rect class="chart-day-hover" data-idx="${idx}" x="${zoneX.toFixed(1)}" y="${padT}" width="${hoverSlotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor: crosshair;"></rect>
+      `;
+    });
+
+    container.innerHTML = `
+      <svg viewBox="0 0 ${svgW} ${svgH}" style="width: 100%; height: auto; max-height: 410px; display: block; overflow: visible;">
+        <defs>
+          <linearGradient id="grad-taken-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0"/>
+          </linearGradient>
+          <linearGradient id="grad-maint-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <path d="${maintAreaPath}" fill="url(#grad-maint-area)"></path>
+        <path d="${takenAreaPath}" fill="url(#grad-taken-area)"></path>
+        <path d="${maintLinePath}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+        <path d="${takenLinePath}" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+        ${dotsSvg}
+        ${labelsSvg}
+        <line id="chart-hover-guide" x1="0" y1="${padT}" x2="0" y2="${baseY}" stroke="#3ecf8e" stroke-width="1" stroke-dasharray="3,3" style="display:none; pointer-events:none;" />
+        <circle id="chart-dot-taken" cx="0" cy="0" r="3.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.2" style="display:none; pointer-events:none;" />
+        <circle id="chart-dot-maint" cx="0" cy="0" r="3.8" fill="#38bdf8" stroke="#ffffff" stroke-width="1.2" style="display:none; pointer-events:none;" />
+        ${hoverZonesSvg}
+      </svg>
+      <div id="dashboard-chart-tooltip" style="display:none; position:absolute; top:4px; right:8px; background:#141414; border:1px solid var(--sb-border-default); border-radius:4px; padding:5px 9px; font-size:11px; pointer-events:none; box-shadow:0 6px 18px rgba(0,0,0,0.45);"></div>
+    `;
+
+    const tooltip = document.getElementById('dashboard-chart-tooltip');
+    const guide = document.getElementById('chart-hover-guide');
+    const dotTaken = document.getElementById('chart-dot-taken');
+    const dotMaint = document.getElementById('chart-dot-maint');
+
+    container.querySelectorAll('.chart-day-hover').forEach(rect => {
+      const showPoint = () => {
+        const idx = Number(rect.dataset.idx);
+        const pt = coords[idx];
+        if (!pt) return;
+        if (guide) {
+          guide.setAttribute('x1', pt.x.toFixed(1));
+          guide.setAttribute('x2', pt.x.toFixed(1));
+          guide.style.display = 'block';
+        }
+        if (dotTaken) {
+          dotTaken.setAttribute('cx', pt.x.toFixed(1));
+          dotTaken.setAttribute('cy', pt.yTaken.toFixed(1));
+          dotTaken.style.display = 'block';
+        }
+        if (dotMaint) {
+          dotMaint.setAttribute('cx', pt.x.toFixed(1));
+          dotMaint.setAttribute('cy', pt.yMaint.toFixed(1));
+          dotMaint.style.display = 'block';
+        }
+        if (tooltip) {
+          tooltip.style.display = 'block';
+          tooltip.innerHTML = `
+            <div style="font-family:var(--sb-font-mono); color:var(--sb-green); font-weight:600; margin-bottom:2px;">${pt.dateKey}</div>
+            <div><span style="color:#fbbf24;">&#9679; Sacados:</span> <b>${pt.taken}</b></div>
+            <div><span style="color:#38bdf8;">&#9679; Mantenimiento:</span> <b>${pt.maintenance}</b></div>
+          `;
+        }
+      };
+      rect.addEventListener('mouseenter', showPoint);
+      rect.addEventListener('click', showPoint);
+    });
+
+    container.addEventListener('mouseleave', () => {
+      if (tooltip) tooltip.style.display = 'none';
+      if (guide) guide.style.display = 'none';
+      if (dotTaken) dotTaken.style.display = 'none';
+      if (dotMaint) dotMaint.style.display = 'none';
+    });
   }
 
   bindForms() {
